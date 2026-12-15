@@ -10,10 +10,13 @@ export const ROSTER = {
 };
 
 // Demo clock so "days later" can be shown without waiting.
-let dayOffset = 0;
-export const setDayOffset = (d) => { dayOffset = Math.max(0, Math.min(365, Number(d) || 0)); };
-export const getDayOffset = () => dayOffset;
-export const today = () => new Date(Date.now() + dayOffset * 86400000).toISOString().slice(0, 10);
+// The offset is per request (kept in a cookie by the server), so the app stays stateless.
+export const clampDays = (d) => Math.max(0, Math.min(365, Number(d) || 0));
+export const today = (off = 0) => new Date(Date.now() + clampDays(off) * 86400000).toISOString().slice(0, 10);
+
+// On serverless hosts a background promise must be handed to waitUntil or it is frozen after the response.
+let waitUntil = (p) => p;
+try { ({ waitUntil } = await import('@vercel/functions')); } catch { /* not on Vercel */ }
 
 // Serialise ledger read-modify-write per student.
 const locks = new Map();
@@ -50,7 +53,7 @@ function choose(ledger) {
   return q ? { q, reason: newTopic ? 'new-topic' : 'practice' } : { q: null, reason: 'done' };
 }
 
-export async function planNext(studentId, lang = 'en') {
+export async function planNext(studentId, lang = 'en', off = 0) {
   const ledger = await getLedger(studentId);
   const plan = choose(ledger);
   if (!plan.q) return { done: true, progress: progress(ledger, lang) };
@@ -67,7 +70,7 @@ export async function planNext(studentId, lang = 'en') {
   return {
     done: false, question: publicQuestion(plan.q, lang), opening,
     plan: { reason: plan.reason, misconceptionId: plan.misconceptionId ?? null, misconception: mis && pick(mis.name, lang), streak: plan.streak ?? 0, need: MASTER_AFTER },
-    memoryUsed: { briefing, syllabus }, progress: progress(ledger, lang), today: today(),
+    memoryUsed: { briefing, syllabus }, progress: progress(ledger, lang), today: today(off),
   };
 }
 
@@ -79,7 +82,7 @@ function progress(ledger, lang) {
   return { misconceptions: rows, answered: ledger.answered.length };
 }
 
-export async function recordAnswer(studentId, { questionId, optionId, reasoning = '', lang = 'en', date = today() }) {
+export async function recordAnswer(studentId, { questionId, optionId, reasoning = '', lang = 'en', off = 0, date = today(off) }) {
   const q = questionById(questionId);
   const opt = q?.options.find((o) => o.id === optionId);
   if (!q || !opt) throw Object.assign(new Error('unknown question or option'), { status: 400 });
@@ -128,11 +131,11 @@ export async function recordAnswer(studentId, { questionId, optionId, reasoning 
     // CORRECT: strike the old belief in Geniffy; the earlier note stays in its history.
     const correction = `Mastered on ${date}: "${mm.name.en}" is no longer a current misconception for ${name}. ` +
       `${name} answered ${MASTER_AFTER} fresh questions on it correctly in a row.`;
-    memory.master(studentId, { sourceId: masteredNow.sourceId, searchText: `${masteredNow.question ?? mm.name.en} ${masteredNow.reasoning ?? ''}`.trim(), correction }).then((r) =>
+    waitUntil(memory.master(studentId, { sourceId: masteredNow.sourceId, searchText: `${masteredNow.question ?? mm.name.en} ${masteredNow.reasoning ?? ''}`.trim(), correction }).then((r) =>
       withLock(studentId, async () => {
         const l = await getLedger(studentId);
         if (l.misc[masteredNow.id]) { l.misc[masteredNow.id].corrected = !!r.corrected; await memory.writeLedger(studentId, l); }
-      })).catch(() => {});
+      })).catch(() => {}));
   }
 
   const m = misId ? MISCONCEPTIONS[misId] : null;
@@ -146,7 +149,7 @@ export async function recordAnswer(studentId, { questionId, optionId, reasoning 
 }
 
 // ---- teacher view: most common mistakes across the batch ----------------------------------
-export async function batchReport(lang = 'en') {
+export async function batchReport(lang = 'en', off = 0) {
   const ids = await memory.listStudentSpaces();
   const byMis = {};
   const students = [];
@@ -166,5 +169,5 @@ export async function batchReport(lang = 'en') {
   const plan = common.filter((c) => c.active.length).slice(0, 2).map((c) => ({
     misconception: c.name, students: c.active, activity: pick(MISCONCEPTIONS[c.id].classFix, lang),
   }));
-  return { students, common, plan, batchSpace: memory.SHARED_SPACE, backend: memory.backend, today: today() };
+  return { students, common, plan, batchSpace: memory.SHARED_SPACE, backend: memory.backend, today: today(off) };
 }
