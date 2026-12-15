@@ -5,7 +5,7 @@
 //   spaceFor(studentId)                      -> the student's own space name
 //   recall(studentId, cue)                   -> briefing(cue) text for the tutor prompt
 //   remember(studentId, attempt)             -> save one attempt (reasoning + date)
-//   forget(studentId)                        -> forget the whole space
+//   forget(studentId)                        -> forget the whole space (and its counters space)
 // (ledger counters are app-side files)
 // plus: master() (correct), readLedger/writeLedger, whatDoYouRemember, shared syllabus helpers, listStudentSpaces.
 import { Geniffy } from 'geniffy';
@@ -60,7 +60,8 @@ export async function forget(studentId) {
   memLedgers.delete(studentId);
   if (!volatile) await rm(ledgerFile(studentId), { force: true });
   if (!useGeniffy) return localClient.forget(space);
-  try { await client.forgetSpace(space); } catch (e) { logErr('forgetSpace', e); throw e; }
+  try { await client.forgetSpace(space); await client.forgetSpace(stateSpace(studentId)).catch(() => {}); }
+  catch (e) { logErr('forgetSpace', e); throw e; }
 }
 
 // ---- mastered mistake: correct(), earlier note stays in Geniffy's history -----------------
@@ -88,11 +89,28 @@ const STATE_DIR = new URL('../../.state/', import.meta.url);
 const ledgerFile = (id) => new URL(`ledger-${spaceFor(id)}.json`, STATE_DIR);
 const volatile = process.env.LOCAL_STORE_PERSIST === '0';   // tests: keep ledgers in memory
 const memLedgers = new Map();
+// On the Geniffy backend the counters live in their own space (state_<id>), so they never reach the
+// student's briefings and the app is stateless (works on serverless hosts).
+const stateSpace = (id) => `state_${spaceFor(id).slice(STUDENT_PREFIX.length)}`;
 export async function readLedger(studentId) {
+  if (useGeniffy) {
+    try {
+      const f = await mem(stateSpace(studentId)).files.get('/ledger.json');
+      return f?.text ? JSON.parse(f.text) : null;
+    } catch (e) {
+      if (e?.status === 404 || e?.name === 'NotFoundError') return null;
+      logErr('files.get', e); throw e;
+    }
+  }
   if (volatile) return memLedgers.get(studentId) ?? null;
   try { return JSON.parse(await readFile(ledgerFile(studentId), 'utf8')); } catch { return null; }
 }
 export async function writeLedger(studentId, ledger) {
+  if (useGeniffy) {
+    try { await mem(stateSpace(studentId)).files.put('/ledger.json', JSON.stringify(ledger)); }
+    catch (e) { logErr('files.put', e); throw e; }
+    return;
+  }
   if (volatile) return void memLedgers.set(studentId, structuredClone(ledger));
   await mkdir(STATE_DIR, { recursive: true });
   await writeFile(ledgerFile(studentId), JSON.stringify(ledger));
