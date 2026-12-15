@@ -4,7 +4,9 @@
   "description": "A tutor that remembers why each student got something wrong. Buildathon 2026 PS-03, memory by Geniffy.",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=20.16" },
+  "engines": {
+    "node": ">=20.16"
+  },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server/server.js",
     "dev": "node --watch --env-file-if-exists=.env src/server/server.js",
@@ -12,6 +14,7 @@
     "test": "node --env-file-if-exists=.env --test test/demo-flow.test.js test/geniffy.live.test.js"
   },
   "dependencies": {
+    "@vercel/functions": "^4.0.1",
     "express": "^4.21.0",
     "geniffy": "^0.8.0"
   }

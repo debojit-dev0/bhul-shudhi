@@ -29,7 +29,7 @@
 | | |
 | --- | --- |
 | Video (3 minutes) | _add link after recording_ |
-| Live app | runs locally: `npm start` (see [Run it locally](#run-it-locally)) |
+| Live app | _add the Vercel URL after deploying_ (or run locally: `npm start`) |
 | Slides (PDF) | [docs/slides.pdf](docs/slides.pdf) (editable: [docs/deck/](docs/deck/bhul-shudhi-slides.pptx)) |
 | Problem statement | PS-03 · Adaptive Tutoring from Past Mistakes ([all statements](https://www.buildathon.studio1hq.com/problem-statements)) |
 
@@ -63,7 +63,7 @@ Every wrong option in the question bank ([src/server/content.js](src/server/cont
 
 - **Spaces:** one per student (`student_<id>`, id from our own sign-in, never from the request) plus one shared batch space `batch_class10_a`.
 - **Data:** synthetic test students only; "Forget me" supported.
-- **Mastery counters** (right-in-a-row streaks) live in a gitignored app-side file, not in Geniffy: in live testing Geniffy learned a ledger file as facts ("streak is 0") and they went stale in briefings.
+- **Mastery counters** (right-in-a-row streaks) are kept as an exact file in a separate Geniffy space `state_<id>`, not in the student's own space: in live testing a ledger file inside the student's space was learned as facts ("streak is 0") and went stale in briefings. The app itself is stateless (signed-cookie sessions), so it runs on serverless hosts.
 - **Key:** `GENIFFY_API_KEY` is read on the server only. [`src/memory/index.js`](src/memory/index.js) is the only file that imports Geniffy.
 
 ### Built with Geniffy (coding agent over MCP)
@@ -88,6 +88,8 @@ The browser talks only to our Express routes. The server plans the next question
 ├── README.md
 ├── .env.example            # GENIFFY_API_KEY (and optional keys), no values
 ├── .gitignore              # includes .env and .state/
+├── api/index.js            # Vercel entry
+├── vercel.json
 ├── data/syllabus.md        # shared batch notes, added once with add_file
 ├── docs/
 │   ├── slides.pdf          # Buildathon presentation template, filled in
@@ -115,6 +117,10 @@ npm test                 # demo flow; the live Geniffy round trip runs when a ke
 ```
 
 **Demo script:** sign in as Asha → answer `1/3 + 1/4` with `2/7`, write "I added the tops and the bottoms" → click **+3 days** → the tutor quotes her words with a fractions question → answer two right → "Mastered" → **What do you remember?** → sign out → **Teacher view**.
+
+### Deploy on Vercel
+
+Import the repo at https://vercel.com/new. [`api/index.js`](api/index.js) and [`vercel.json`](vercel.json) run the Express app as one function. In the project's Environment Variables set `GENIFFY_API_KEY` (server only), and optionally `SESSION_SECRET` and `ANTHROPIC_API_KEY`.
 
 Never commit `.env`. Without a key the app runs on an offline stand-in store (flagged in the header); it does not learn or rank anything and is not Geniffy.
 
