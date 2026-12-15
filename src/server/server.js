@@ -33,7 +33,7 @@ const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
 });
 const lang = (req) => (req.query.lang === 'bn' || req.body?.lang === 'bn' ? 'bn' : 'en');
 
-app.get('/api/config', (_req, res) => res.json({ roster: ROSTER, backend: memory.backend, today: today(dayOf(req)), dayOffset: dayOf(req) }));
+app.get('/api/config', (req, res) => res.json({ roster: ROSTER, backend: memory.backend, today: today(dayOf(req)), dayOffset: dayOf(req) }));
 
 app.post('/api/login', (req, res) => {
   const { role, student } = req.body ?? {};
